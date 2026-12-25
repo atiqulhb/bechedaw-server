@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { COLLECTIONS, collection } from '../../config/database.js';
 import { authenticate, requireRole } from '../../middleware/auth.js';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
-import type { ListingDoc } from '../../types.js';
+import type { ListingDoc, OrderDoc, PaymentDoc } from '../../types.js';
 import {
   ApiError,
   asyncHandler,
@@ -225,7 +225,7 @@ router.delete(
     // Cancel any open unpaid checkout holding this listing. Paid history is untouched.
     const openOrderIds = await unpaidPendingOrderIds(listing._id);
     if (openOrderIds.length) {
-      await collection(COLLECTIONS.orders).updateMany(
+      await collection<OrderDoc>(COLLECTIONS.orders).updateMany(
         { _id: { $in: openOrderIds } },
         {
           $set: {
@@ -236,7 +236,7 @@ router.delete(
           },
         },
       );
-      await collection(COLLECTIONS.payments).updateMany(
+      await collection<PaymentDoc>(COLLECTIONS.payments).updateMany(
         { orderId: { $in: openOrderIds }, status: 'pending' },
         { $set: { status: 'failed', updatedAt: now } },
       );
@@ -257,7 +257,7 @@ router.delete(
 );
 
 async function unpaidPendingOrderIds(listingId: string): Promise<string[]> {
-  const docs = await collection(COLLECTIONS.orders)
+  const docs = await collection<OrderDoc>(COLLECTIONS.orders)
     .find({ listingId, paymentStatus: 'unpaid', status: 'pending' })
     .project({ _id: 1 })
     .toArray();
