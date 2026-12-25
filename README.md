@@ -4,7 +4,8 @@ REST API for **Bechedaw.com**, a full-stack role-based community marketplace for
 
 - **Live Client URL:** `https://your-live-client-url.example` *(replace after deployment)*
 - **Live API URL:** `https://your-live-server-url.example/api` *(replace after deployment)*
-- **Client Repository:** `https://github.com/your-username/bechedaw-client` *(replace after pushing)*
+- **Client Repository:** `https://github.com/atiqulhb/bechedaw-client`
+- **Server Repository:** `https://github.com/atiqulhb/bechedaw-server`
 
 ## Key Features
 
