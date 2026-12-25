@@ -185,19 +185,26 @@ async function ensureDemoUser(user: SeedUser, existingIds: Map<string, ObjectId>
   if (existing) {
     existingIds.set(user.key, existing._id as ObjectId);
   } else {
-    const response = await fetch(`${clientUrl}/api/auth/sign-up/email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: clientUrl },
-      body: JSON.stringify({
-        name: user.name,
-        email: user.email.toLowerCase(),
-        password: user.password,
-        image: user.image,
-        role: user.signupRole,
-      }),
-    });
-    if (!response.ok) {
-      const body = await response.text();
+    let response: Response | null = null;
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      response = await fetch(`${clientUrl}/api/auth/sign-up/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: clientUrl },
+        body: JSON.stringify({
+          name: user.name,
+          email: user.email.toLowerCase(),
+          password: user.password,
+          image: user.image,
+          role: user.signupRole,
+        }),
+      });
+      if (response.status !== 429 || attempt === 5) break;
+      const retryAfter = Number(response.headers.get('retry-after')) || 12;
+      console.log(`  … rate-limited signing up ${user.email}, waiting ${retryAfter}s before retry (${attempt}/4)...`);
+      await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
+    }
+    if (!response || !response.ok) {
+      const body = response ? await response.text() : 'no response';
       throw new Error(
         `Could not sign up ${user.email} through BetterAuth at ${clientUrl}. Is the client running? Response: ${body}`,
       );
