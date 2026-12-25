@@ -25,6 +25,7 @@ import {
 import uploadsRouter from './modules/uploads/uploads.routes.js';
 import adminSellersRouter from './modules/users/admin-sellers.routes.js';
 import adminUsersRouter from './modules/users/admin-users.routes.js';
+import profileRouter from './modules/users/profile.routes.js';
 import wishlistRouter from './modules/wishlist/wishlist.routes.js';
 
 export function createApp() {
@@ -116,6 +117,7 @@ export function createApp() {
   );
 
   // Signed-in marketplace features
+  app.use('/api/users', profileRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api/payments', paymentsRouter);
   app.use('/api/reviews', reviewsRouter);
