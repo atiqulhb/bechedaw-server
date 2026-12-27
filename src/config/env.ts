@@ -10,7 +10,7 @@ const optionalString = z
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(5000),
+  PORT: z.coerce.number().int().positive().default(5050),
   CLIENT_URL: z.string().url().default('http://localhost:3000'),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   BETTER_AUTH_URL: z.string().url().default('http://localhost:3000'),

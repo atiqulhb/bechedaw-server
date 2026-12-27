@@ -1,6 +1,6 @@
 import cors from 'cors';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { authenticate, requireRole } from './middleware/auth.js';
@@ -28,8 +28,25 @@ import adminUsersRouter from './modules/users/admin-users.routes.js';
 import profileRouter from './modules/users/profile.routes.js';
 import wishlistRouter from './modules/wishlist/wishlist.routes.js';
 
+/** Browser calls from 127.0.0.1 and localhost are the same dev machine; allow both locally. */
+function getAllowedOrigins(): Set<string> {
+  const allowed = new Set([env.CLIENT_URL]);
+  if (env.NODE_ENV === 'production') return allowed;
+  try {
+    const url = new URL(env.CLIENT_URL);
+    const loopback = new Set(['localhost', '127.0.0.1']);
+    if (loopback.has(url.hostname)) {
+      for (const host of loopback) allowed.add(`${url.protocol}//${host}${url.port ? `:${url.port}` : ''}`);
+    }
+  } catch {
+    // env validation already guarantees CLIENT_URL is a valid URL
+  }
+  return allowed;
+}
+
 export function createApp() {
   const app = express();
+  const allowedOrigins = getAllowedOrigins();
 
   // Behind Nginx on the VPS; required for correct client IPs and rate limiting.
   app.set('trust proxy', 1);
@@ -44,7 +61,7 @@ export function createApp() {
     cors({
       origin(origin, callback) {
         // Allow same-origin/server-to-server calls (no Origin header) and the configured client.
-        if (!origin || origin === env.CLIENT_URL) {
+        if (!origin || allowedOrigins.has(origin)) {
           callback(null, true);
           return;
         }
