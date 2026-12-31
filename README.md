@@ -88,9 +88,9 @@ STRIPE_CURRENCY=bdt
 GEMINI_API_KEY=...
 GEMINI_MODEL=gemini-3.5-flash-lite
 
-CLOUDINARY_CLOUD_NAME=
-CLOUDINARY_API_KEY=
-CLOUDINARY_API_SECRET=
+CLOUDINARY_CLOUD_NAME=<cloud-name>
+CLOUDINARY_API_KEY=<api-key>
+CLOUDINARY_API_SECRET=<api-secret>
 ```
 
 - `CLIENT_URL` must exactly match the browser origin of the deployed Next.js client (no trailing slash); production CORS only allows this origin.
@@ -148,7 +148,7 @@ server {
 
 - **MongoDB Atlas:** allow both the VPS IP and Vercel in **Network Access** — Express connects from the VPS while BetterAuth connects from Vercel. Atlas rejects non-whitelisted IPs with `tlsv1 alert internal error`.
 - **Stripe webhook:** create a webhook endpoint at `https://api.bechedaw.atiqulhb.com/api/payments/webhook` for the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, and `checkout.session.async_payment_failed`; put its signing secret in `STRIPE_WEBHOOK_SECRET` and restart PM2. Checkout confirmation also works without the webhook via `POST /api/payments/verify` when the buyer returns from Stripe.
-- **Cloudinary (optional):** set the three Cloudinary variables to enable file uploads for listing photos, profile photos, and seller NID documents. Without them, upload endpoints return `503` and the UI falls back to pasting an `https://` URL.
+- **Cloudinary (file uploads):** set all three Cloudinary variables (from Cloudinary Console → Settings → API Keys) to enable uploads for listing photos, profile photos, and seller NID documents. The API key and API secret are different values — if the secret is wrong, Cloudinary rejects uploads and the API returns `502`. Listing photos are stored under `bechedaw/listings` (public), profile photos under `bechedaw/profiles` (public), and seller NID/supporting documents under `bechedaw/private/documents` (authenticated/private; only admins receive a 5-minute signed URL through `GET /api/admin/seller-applications/:id/document`). Without the variables, upload endpoints return `503` and the UI falls back to pasting an `https://` URL. After changing `.env`, restart PM2 (`pm2 restart bechedaw-server --update-env`) and confirm `"uploadsConfigured": true` in `GET /api/health`.
 - **Health check:** `GET https://api.bechedaw.atiqulhb.com/api/health` reports whether Stripe, Gemini, and Cloudinary are configured.
 
 ## Main API Routes
