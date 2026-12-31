@@ -27,6 +27,7 @@ import adminSellersRouter from './modules/users/admin-sellers.routes.js';
 import adminUsersRouter from './modules/users/admin-users.routes.js';
 import profileRouter from './modules/users/profile.routes.js';
 import wishlistRouter from './modules/wishlist/wishlist.routes.js';
+import { ApiError } from './utils/http.js';
 
 /** Browser calls from 127.0.0.1 and localhost are the same dev machine; allow both locally. */
 function getAllowedOrigins(): Set<string> {
@@ -65,7 +66,7 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        callback(new Error('Not allowed by CORS'));
+        callback(new ApiError(403, 'This origin is not allowed to access the API.'));
       },
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],

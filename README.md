@@ -2,8 +2,8 @@
 
 REST API for **Bechedaw.com**, a full-stack role-based community marketplace for buying and selling pre-owned goods. Built with Express 5, TypeScript, MongoDB, BetterAuth JWT/JWKS verification, Stripe Checkout, Cloudinary uploads, and Google Gemini AI.
 
-- **Live Client URL:** `https://your-live-client-url.example` *(replace after deployment)*
-- **Live API URL:** `https://your-live-server-url.example/api` *(replace after deployment)*
+- **Live Client URL:** https://bechedaw-client-gray.vercel.app
+- **Live API URL:** https://api.bechedaw.atiqulhb.com/api
 - **Client Repository:** `https://github.com/atiqulhb/bechedaw-client`
 - **Server Repository:** `https://github.com/atiqulhb/bechedaw-server`
 
@@ -64,6 +64,93 @@ npm start          # Run compiled production server
 npm run seed       # Seed realistic demo data (requires client running for BetterAuth signup)
 ```
 
+## Production Deployment (VPS + Nginx + PM2)
+
+The live API runs on an Ubuntu VPS behind Nginx with a Let's Encrypt certificate:
+
+- **API URL:** https://api.bechedaw.atiqulhb.com/api
+- **Reverse proxy:** Nginx `api.bechedaw.atiqulhb.com` → `http://127.0.0.1:5050` (HTTPS managed by Certbot)
+
+Production `.env` on the VPS:
+
+```env
+NODE_ENV=production
+PORT=5050
+CLIENT_URL=https://bechedaw-client-gray.vercel.app
+BETTER_AUTH_URL=https://bechedaw-client-gray.vercel.app
+
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/bechedaw
+
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_CURRENCY=bdt
+
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.5-flash-lite
+
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+```
+
+- `CLIENT_URL` must exactly match the browser origin of the deployed Next.js client (no trailing slash); production CORS only allows this origin.
+- `BETTER_AUTH_URL` is the deployed Next.js URL. The API verifies Bearer JWTs against `${BETTER_AUTH_URL}/api/auth/jwks`, and checks the token's issuer/audience against the same URL.
+- Keep `NODE_ENV=production` on the server (the localhost/127.0.0.1 CORS helper only applies outside production).
+- Never commit `.env`; restrict it with `chmod 600 .env`.
+
+Build and run the compiled server with PM2 (not `npm run dev` / `tsx watch`):
+
+```bash
+cd ~/bechedaw/bechedaw-server
+npm ci
+npm run build                      # compiles to dist/
+pm2 start dist/server.js --name bechedaw-server --cwd ~/bechedaw/bechedaw-server --time
+pm2 save
+pm2 startup                        # run the command it prints to persist across reboots
+```
+
+> `dotenv` loads `.env` from the process working directory, so start PM2 from the project folder or pass `--cwd`. After editing `.env`, run `pm2 restart bechedaw-server --update-env`.
+
+Nginx site (`/etc/nginx/sites-enabled/bechedaw-server`):
+
+```nginx
+server {
+    server_name api.bechedaw.atiqulhb.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:5050;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/api.bechedaw.atiqulhb.com/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/api.bechedaw.atiqulhb.com/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+}
+
+server {
+    if ($host = api.bechedaw.atiqulhb.com) {
+        return 301 https://$host$request_uri;
+    }
+
+    listen 80;
+    server_name api.bechedaw.atiqulhb.com;
+    return 404; # managed by Certbot
+}
+```
+
+### Integration notes
+
+- **MongoDB Atlas:** allow both the VPS IP and Vercel in **Network Access** — Express connects from the VPS while BetterAuth connects from Vercel. Atlas rejects non-whitelisted IPs with `tlsv1 alert internal error`.
+- **Stripe webhook:** create a webhook endpoint at `https://api.bechedaw.atiqulhb.com/api/payments/webhook` for the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, and `checkout.session.async_payment_failed`; put its signing secret in `STRIPE_WEBHOOK_SECRET` and restart PM2. Checkout confirmation also works without the webhook via `POST /api/payments/verify` when the buyer returns from Stripe.
+- **Cloudinary (optional):** set the three Cloudinary variables to enable file uploads for listing photos, profile photos, and seller NID documents. Without them, upload endpoints return `503` and the UI falls back to pasting an `https://` URL.
+- **Health check:** `GET https://api.bechedaw.atiqulhb.com/api/health` reports whether Stripe, Gemini, and Cloudinary are configured.
+
 ## Main API Routes
 
 - `GET /api/health` — API & integration health check
@@ -73,10 +160,10 @@ npm run seed       # Seed realistic demo data (requires client running for Bette
 - `POST /api/contact` — Contact form submission
 - `POST /api/assistant/chat` — Rate-limited grounded Gemini shopping assistant
 - `GET|PATCH /api/users/me` — Authenticated profile management
-- `GET|POST /api/orders`, `PATCH /api/orders/:id/shipping`, `POST /api/orders/:id/cancel|deliver` — Buyer order lifecycle
-- `POST /api/payments/checkout`, `POST /api/payments/verify`, `POST /api/payments/webhook` — Stripe payments
-- `GET|POST /api/reviews`, `GET|POST /api/wishlist`, `GET|PATCH /api/notifications` — Reviews, wishlist & notifications
-- `GET|POST /api/seller-applications`, `POST /api/uploads/image|document` — Verification & media uploads
+- `GET|POST /api/orders`, `GET /api/orders/:id`, `PATCH /api/orders/:id/shipping`, `POST /api/orders/:id/cancel|deliver` — Buyer order lifecycle
+- `POST /api/payments/checkout-session`, `POST /api/payments/verify`, `POST /api/payments/webhook` — Stripe payments
+- `GET /api/reviews/me`, `POST /api/reviews`, `GET /api/wishlist`, `GET /api/wishlist/ids`, `POST /api/wishlist/:listingId` (toggle), `GET /api/notifications`, `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all` — Reviews, wishlist & notifications
+- `GET|POST /api/seller-applications`, `GET /api/seller-applications/me`, `POST /api/uploads/image|document` — Verification & media uploads
 - `/api/seller/listings`, `/api/seller/sales` — Approved seller inventory & fulfilment
 - `/api/dashboard/user|seller|admin` — MongoDB aggregation analytics
 - `/api/admin/categories|listings|seller-applications|users|sellers|orders|transactions|reviews` — Admin console APIs
